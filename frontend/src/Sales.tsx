@@ -437,11 +437,26 @@ export function Sales({ selected }: {
                         )}
 
                         <button onClick={() => {
-                            setDetail(null);
-                            setTab('Trocas e devoluções');
-                        }}>
-                            Registrar devolução
-                        </button>
+    setDetail(null);
+    setTab('Trocas e devoluções');
+}}>
+    Registrar devolução
+</button>
+
+{detail.sale.status === 'COMPLETED' && (
+    <button
+        type="button"
+        style={{
+            background: '#168847',
+            color: '#ffffff'
+        }}
+        onClick={() => setDetail(null)}
+    >
+        Concluir
+    </button>
+)}
+
+                        
                     </div>
                 </Modal>
             )}
