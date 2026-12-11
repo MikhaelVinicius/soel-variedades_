@@ -1,4 +1,3 @@
-
 package br.com.soel.catalog;
 
 import br.com.soel.core.Store;
@@ -143,6 +142,45 @@ public class CatalogService {
         );
 
         s.audit("PRODUCT_ARCHIVE", id + ":" + active);
+    }
+
+    @Transactional
+    public void delete(long id) {
+        var p = product(id);
+
+        check(n(p, "stock") == 0,
+                "Não é possível excluir um produto com estoque.");
+
+        for (var sale : s.list("SELECT draft FROM sales WHERE status IN ('DRAFT','SUSPENDED')")) {
+            var draft = s.parse(String.valueOf(sale.get("draft")));
+            for (var item : draft.path("items")) {
+                check(item.path("product_id").asLong(-1) != id,
+                    "Produto vinculado a uma venda em aberto ou suspensa.");
+            }
+        }
+
+        long links = s.scalar(
+            """
+            SELECT
+                (SELECT count(*) FROM sale_items WHERE product_id=?) +
+                (SELECT count(*) FROM sale_components WHERE product_id=?) +
+                (SELECT count(*) FROM purchase_items WHERE product_id=?) +
+                (SELECT count(*) FROM stock_moves WHERE product_id=?) +
+                (SELECT count(*) FROM returns WHERE product_id=?) +
+                (SELECT count(*) FROM promotions WHERE product_id=?) +
+                (SELECT count(*) FROM kit_items WHERE product_id=?)
+            """,
+            id, id, id, id, id, id, id
+        );
+
+        check(links == 0,
+                "Este produto possui vínculos históricos. Arquive-o em vez de excluí-lo.");
+
+        s.exec("DELETE FROM kit_items WHERE kit_id=?", id);
+        s.exec("DELETE FROM prices WHERE product_id=?", id);
+        s.exec("DELETE FROM products WHERE id=?", id);
+
+        s.audit("PRODUCT_DELETE", "Produto " + id + " - " + p.get("name"));
     }
 
     public List<Map<String, Object>> components(long id) {
@@ -298,76 +336,40 @@ public class CatalogService {
 
     @Transactional
     public long purchase(JsonNode b) {
-
         var items = b.path("items");
-
         check(items.isArray() && !items.isEmpty(), "Informe itens");
-
-        long total = 0;
-
+        Long supplier = optional(b, "supplier_id");
+        if (supplier != null) s.one("SELECT id FROM suppliers WHERE id=?", supplier);
+        long knownTotal = 0;
+        boolean complete = true;
         for (var i : items) {
-            total = Math.addExact(
-                total,
-                Math.multiplyExact(
-                    positive(i, "qty"),
-                    nonnegative(i, "cost")
-                )
-            );
-        }
-
-        long id = s.insert(
-            "INSERT INTO purchases(supplier_id,at,total,note) VALUES(?,?,?,?)",
-            optional(b, "supplier_id"),
-            s.now(),
-            total,
-            opt(b, "note")
-        );
-
-        for (var i : items) {
-
-            long p = positive(i, "product_id");
             long qty = positive(i, "qty");
-            long cost = nonnegative(i, "cost");
-
-            var old = product(p);
-
-            long oldQty = n(old, "stock");
-
-            Long newCost = oldQty == 0
-                ? Long.valueOf(cost)
-                : old.get("cost") == null
-                    ? null
-                    : Long.valueOf(
-                        round(
-                            Math.addExact(
-                                Math.multiplyExact(oldQty, n(old, "cost")),
-                                Math.multiplyExact(qty, cost)
-                            ),
-                            oldQty + qty
-                        )
-                    );
-
-            s.exec(
-                "INSERT INTO purchase_items(purchase_id,product_id,qty,cost) VALUES(?,?,?,?)",
-                id, p, qty, cost
-            );
-
-            move(p, qty, "PURCHASE", "Compra " + id, null);
-
-            s.exec(
-                "UPDATE products SET cost=? WHERE id=?",
-                newCost, p
-            );
-
-            s.exec(
-                "INSERT INTO prices(product_id,at,old_price,new_price,old_cost,new_cost,actor) VALUES(?,?,?,?,?,?,?)",
-                p, s.now(), old.get("price"), old.get("price"),
-                old.get("cost"), newCost, s.actor()
-            );
+            Long cost = optional(i, "cost");
+            if (cost == null) complete = false;
+            else knownTotal = Math.addExact(knownTotal, Math.multiplyExact(qty, cost));
         }
-
-        s.audit("PURCHASE", "Compra " + id);
-
+        long id = s.insert("INSERT INTO purchases(supplier_id,at,total,note,known_total) VALUES(?,?,?,?,?)",
+            supplier, s.now(), complete ? Long.valueOf(knownTotal) : null, opt(b,"note"), knownTotal);
+        for (var i : items) {
+            long p = positive(i,"product_id"), qty = positive(i,"qty");
+            Long cost = optional(i,"cost");
+            var old = product(p);
+            check(n(old,"active")==1 && n(old,"kit")==0, "Produto inativo ou kit virtual");
+            long oldQty = n(old,"stock");
+            Long newCost = null;
+            if (cost != null) {
+                if (oldQty == 0) newCost = cost;
+                else if (old.get("cost") != null) newCost = round(Math.addExact(
+                    Math.multiplyExact(oldQty,n(old,"cost")),Math.multiplyExact(qty,cost)),Math.addExact(oldQty,qty));
+            }
+            s.exec("INSERT INTO purchase_items(purchase_id,product_id,qty,cost) VALUES(?,?,?,?)",id,p,qty,cost);
+            move(p,qty,"PURCHASE","Compra "+id,null);
+            s.exec("UPDATE products SET cost=? WHERE id=?",newCost,p);
+            s.exec("INSERT INTO prices(product_id,at,old_price,new_price,old_cost,new_cost,actor) VALUES(?,?,?,?,?,?,?)",
+                p,s.now(),old.get("price"),old.get("price"),old.get("cost"),newCost,s.actor());
+            if (supplier != null) s.exec("INSERT OR IGNORE INTO supplier_products(supplier_id,product_id) VALUES(?,?)",supplier,p);
+        }
+        s.audit("PURCHASE","Compra "+id+(complete?"":" (custo parcial)"));
         return id;
     }
 }
