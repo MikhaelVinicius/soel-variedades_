@@ -1,4 +1,3 @@
-
 package br.com.soel.catalog;
 
 import br.com.soel.core.Store;
@@ -64,10 +63,7 @@ public class CatalogService {
                 ? nonnegative(b, "stock")
                 : 0;
 
-            check(
-                !kit || initial == 0,
-                "Kit virtual não tem estoque próprio"
-            );
+            check(!kit || initial == 0, "Kit virtual não tem estoque próprio");
 
             if (initial > 0) {
                 move(id, initial, "INITIAL", "Estoque inicial", null);
@@ -126,10 +122,7 @@ public class CatalogService {
                     "Componente inválido"
                 );
 
-                s.exec(
-                    "INSERT INTO kit_items VALUES(?,?,?)",
-                    id, p, q
-                );
+                s.exec("INSERT INTO kit_items VALUES(?,?,?)", id, p, q);
             }
         }
 
@@ -153,26 +146,18 @@ public class CatalogService {
 
     @Transactional
     public void delete(long id) {
-
         var p = product(id);
 
-        check(
-            n(p, "stock") == 0,
-            "Não é possível excluir um produto com estoque."
-        );
+        check(n(p, "stock") == 0,
+                "Não é possível excluir um produto com estoque.");
 
-        for (var sale : s.list(
-        "SELECT draft FROM sales WHERE status IN ('DRAFT','SUSPENDED')"
-)) {
-    var draft = s.parse(String.valueOf(sale.get("draft")));
-
-    for (var item : draft.path("items")) {
-        check(
-            item.path("product_id").asLong(-1) != id,
-            "Produto vinculado a uma venda em aberto ou suspensa."
-        );
-    }
-}
+        for (var sale : s.list("SELECT draft FROM sales WHERE status IN ('DRAFT','SUSPENDED')")) {
+            var draft = s.parse(String.valueOf(sale.get("draft")));
+            for (var item : draft.path("items")) {
+                check(item.path("product_id").asLong(-1) != id,
+                    "Produto vinculado a uma venda em aberto ou suspensa.");
+            }
+        }
 
         long links = s.scalar(
             """
@@ -188,34 +173,17 @@ public class CatalogService {
             id, id, id, id, id, id, id
         );
 
-        check(
-            links == 0,
-            "Este produto possui vínculos históricos. Arquive-o em vez de excluí-lo."
-        );
+        check(links == 0,
+                "Este produto possui vínculos históricos. Arquive-o em vez de excluí-lo.");
 
-        s.exec(
-            "DELETE FROM kit_items WHERE kit_id=?",
-            id
-        );
+        s.exec("DELETE FROM kit_items WHERE kit_id=?", id);
+        s.exec("DELETE FROM prices WHERE product_id=?", id);
+        s.exec("DELETE FROM products WHERE id=?", id);
 
-        s.exec(
-            "DELETE FROM prices WHERE product_id=?",
-            id
-        );
-
-        s.exec(
-            "DELETE FROM products WHERE id=?",
-            id
-        );
-
-        s.audit(
-            "PRODUCT_DELETE",
-            "Produto " + id + " - " + p.get("name")
-        );
+        s.audit("PRODUCT_DELETE", "Produto " + id + " - " + p.get("name"));
     }
 
     public List<Map<String, Object>> components(long id) {
-
         return s.list(
             "SELECT k.product_id,k.qty,p.name,p.cost,p.stock,p.active FROM kit_items k JOIN products p ON p.id=k.product_id WHERE kit_id=?",
             id
@@ -233,16 +201,12 @@ public class CatalogService {
 
         p.put(
             "effective_price",
-            promo.isEmpty()
-                ? p.get("price")
-                : promo.getFirst().get("price")
+            promo.isEmpty() ? p.get("price") : promo.getFirst().get("price")
         );
 
         p.put(
             "promotion_id",
-            promo.isEmpty()
-                ? null
-                : promo.getFirst().get("id")
+            promo.isEmpty() ? null : promo.getFirst().get("id")
         );
 
         if (n(p, "kit") == 1) {
@@ -263,30 +227,17 @@ public class CatalogService {
                 );
 
                 if (c.get("cost") == null) {
-
                     known = false;
-
                 } else {
-
                     cost = Math.addExact(
                         cost,
-                        Math.multiplyExact(
-                            n(c, "cost"),
-                            n(c, "qty")
-                        )
+                        Math.multiplyExact(n(c, "cost"), n(c, "qty"))
                     );
                 }
             }
 
-            p.put(
-                "stock",
-                comps.isEmpty() ? 0 : stock
-            );
-
-            p.put(
-                "cost",
-                known && !comps.isEmpty() ? cost : null
-            );
+            p.put("stock", comps.isEmpty() ? 0 : stock);
+            p.put("cost", known && !comps.isEmpty() ? cost : null);
         }
 
         return p;
@@ -332,13 +283,9 @@ public class CatalogService {
         String reason = text(b, "reason");
 
         long delta = switch (kind) {
-
             case "IN" -> qty;
-
             case "OUT", "LOSS", "DAMAGE", "PERSONAL" -> -qty;
-
             case "COUNT" -> qty - n(product(id), "stock");
-
             default -> throw bad("Tipo inválido");
         };
 
@@ -346,10 +293,7 @@ public class CatalogService {
             move(id, delta, kind, reason, null);
         }
 
-        s.audit(
-            "STOCK",
-            id + ":" + kind + ":" + delta
-        );
+        s.audit("STOCK", id + ":" + kind + ":" + delta);
     }
 
     @Transactional
@@ -360,10 +304,7 @@ public class CatalogService {
 
         var p = product(id);
 
-        check(
-            price < n(p, "price"),
-            "Promoção deve reduzir o preço"
-        );
+        check(price < n(p, "price"), "Promoção deve reduzir o preço");
 
         String start = date(b, "starts");
         String end = opt(b, "ends");
@@ -388,99 +329,47 @@ public class CatalogService {
             id, text(b, "name"), price, start, end
         );
 
-        s.audit(
-            "PROMOTION",
-            "Nova promoção " + pid + " substitui anterior"
-        );
+        s.audit("PROMOTION", "Nova promoção " + pid + " substitui anterior");
 
         return pid;
     }
 
     @Transactional
     public long purchase(JsonNode b) {
-
         var items = b.path("items");
-
-        check(
-            items.isArray() && !items.isEmpty(),
-            "Informe itens"
-        );
-
-        long total = 0;
-
+        check(items.isArray() && !items.isEmpty(), "Informe itens");
+        Long supplier = optional(b, "supplier_id");
+        if (supplier != null) s.one("SELECT id FROM suppliers WHERE id=?", supplier);
+        long knownTotal = 0;
+        boolean complete = true;
         for (var i : items) {
-
-            total = Math.addExact(
-                total,
-                Math.multiplyExact(
-                    positive(i, "qty"),
-                    nonnegative(i, "cost")
-                )
-            );
-        }
-
-        long id = s.insert(
-            "INSERT INTO purchases(supplier_id,at,total,note) VALUES(?,?,?,?)",
-            optional(b, "supplier_id"),
-            s.now(),
-            total,
-            opt(b, "note")
-        );
-
-        for (var i : items) {
-
-            long p = positive(i, "product_id");
             long qty = positive(i, "qty");
-            long cost = nonnegative(i, "cost");
-
-            var old = product(p);
-
-            long oldQty = n(old, "stock");
-
-            Long newCost = oldQty == 0
-                ? Long.valueOf(cost)
-                : old.get("cost") == null
-                    ? null
-                    : Long.valueOf(
-                        round(
-                            Math.addExact(
-                                Math.multiplyExact(
-                                    oldQty,
-                                    n(old, "cost")
-                                ),
-                                Math.multiplyExact(qty, cost)
-                            ),
-                            oldQty + qty
-                        )
-                    );
-
-            s.exec(
-                "INSERT INTO purchase_items(purchase_id,product_id,qty,cost) VALUES(?,?,?,?)",
-                id, p, qty, cost
-            );
-
-            move(
-                p,
-                qty,
-                "PURCHASE",
-                "Compra " + id,
-                null
-            );
-
-            s.exec(
-                "UPDATE products SET cost=? WHERE id=?",
-                newCost, p
-            );
-
-            s.exec(
-                "INSERT INTO prices(product_id,at,old_price,new_price,old_cost,new_cost,actor) VALUES(?,?,?,?,?,?,?)",
-                p, s.now(), old.get("price"), old.get("price"),
-                old.get("cost"), newCost, s.actor()
-            );
+            Long cost = optional(i, "cost");
+            if (cost == null) complete = false;
+            else knownTotal = Math.addExact(knownTotal, Math.multiplyExact(qty, cost));
         }
-
-        s.audit("PURCHASE", "Compra " + id);
-
+        long id = s.insert("INSERT INTO purchases(supplier_id,at,total,note,known_total) VALUES(?,?,?,?,?)",
+            supplier, s.now(), complete ? Long.valueOf(knownTotal) : null, opt(b,"note"), knownTotal);
+        for (var i : items) {
+            long p = positive(i,"product_id"), qty = positive(i,"qty");
+            Long cost = optional(i,"cost");
+            var old = product(p);
+            check(n(old,"active")==1 && n(old,"kit")==0, "Produto inativo ou kit virtual");
+            long oldQty = n(old,"stock");
+            Long newCost = null;
+            if (cost != null) {
+                if (oldQty == 0) newCost = cost;
+                else if (old.get("cost") != null) newCost = round(Math.addExact(
+                    Math.multiplyExact(oldQty,n(old,"cost")),Math.multiplyExact(qty,cost)),Math.addExact(oldQty,qty));
+            }
+            s.exec("INSERT INTO purchase_items(purchase_id,product_id,qty,cost) VALUES(?,?,?,?)",id,p,qty,cost);
+            move(p,qty,"PURCHASE","Compra "+id,null);
+            s.exec("UPDATE products SET cost=? WHERE id=?",newCost,p);
+            s.exec("INSERT INTO prices(product_id,at,old_price,new_price,old_cost,new_cost,actor) VALUES(?,?,?,?,?,?,?)",
+                p,s.now(),old.get("price"),old.get("price"),old.get("cost"),newCost,s.actor());
+            if (supplier != null) s.exec("INSERT OR IGNORE INTO supplier_products(supplier_id,product_id) VALUES(?,?)",supplier,p);
+        }
+        s.audit("PURCHASE","Compra "+id+(complete?"":" (custo parcial)"));
         return id;
     }
 }

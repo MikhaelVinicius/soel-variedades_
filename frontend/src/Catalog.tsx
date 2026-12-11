@@ -10,7 +10,6 @@ import { StockEntry } from './StockEntry';
 import { movementReasons, movementReason, movementKind, movementLabel, type MovementOperation } from './stockMovements';
 import { ProductAutocomplete } from './ProductAutocomplete';
 
-
 export function Calculator({ cost, onPrice }: {
     cost: string;
     onPrice: (v: string) => void;
@@ -650,10 +649,9 @@ export function Products({ admin, selected }: {
                 <Panel title="Promoções programadas">
                     <Form submit={async d => {
                         const productId = Number(str(d, 'product_id'));
-
-if (!Number.isSafeInteger(productId) || productId <= 0) {
-    throw new Error('Selecione um produto da lista.');
-}
+                        if (!Number.isSafeInteger(productId) || productId <= 0) {
+                            throw new Error('Selecione um produto da lista.');
+                        }
                         await api(
                             '/api/admin/promotions',
                             'POST',
@@ -775,6 +773,13 @@ if (!Number.isSafeInteger(productId) || productId <= 0) {
                         )}
                     </div>
 
+                    {p.cost == null && <p className="notice">Custo não informado. A margem não pode ser calculada.</p>}
+                    {admin && <Panel title="Fornecedores vinculados">
+                        <Table rows={p.suppliers || []} columns={[
+                            col('name', 'Fornecedor'), col('phone', 'Telefone / WhatsApp'), col('email', 'E-mail')
+                        ]}/>
+                        <p>Gerencie os vínculos na aba Fornecedores, em Compras.</p>
+                    </Panel>}
                     <Panel title="Histórico de preços">
                         <Table
                             rows={history}
