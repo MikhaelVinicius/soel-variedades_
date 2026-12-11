@@ -1,4 +1,3 @@
-
 package br.com.soel.catalog;
 
 import br.com.soel.core.Store;
@@ -33,11 +32,13 @@ public class CatalogController {
         return s.list(
             "SELECT id FROM products WHERE active=? AND (name LIKE ? OR reference LIKE ? OR CAST(id AS TEXT)=?) ORDER BY name LIMIT 100 OFFSET ?",
             archived ? 0 : 1,
-            like, like, q,
+            like,
+            like,
+            q,
             Math.max(page, 0) * 100
         ).stream()
-            .map(m -> c.quote(n(m, "id")))
-            .toList();
+         .map(m -> c.quote(n(m, "id")))
+         .toList();
     }
 
     @GetMapping("/products/{id}")
@@ -52,6 +53,7 @@ public class CatalogController {
 
     @PostMapping("/admin/products")
     public Object create(@RequestBody JsonNode b) {
+
         return Map.of("id", c.save(null, b));
     }
 
@@ -60,6 +62,7 @@ public class CatalogController {
         @PathVariable long id,
         @RequestBody JsonNode b
     ) {
+
         return Map.of("id", c.save(id, b));
     }
 
@@ -74,8 +77,17 @@ public class CatalogController {
         return Map.of("ok", true);
     }
 
+    @DeleteMapping("/admin/products/{id}")
+    public Object delete(@PathVariable long id) {
+
+        c.delete(id);
+
+        return Map.of("ok", true);
+    }
+
     @GetMapping("/products/{id}/prices")
     public Object prices(@PathVariable long id) {
+
         return s.list(
             "SELECT * FROM prices WHERE product_id=? ORDER BY id DESC",
             id
@@ -84,7 +96,10 @@ public class CatalogController {
 
     @GetMapping("/categories")
     public Object categories() {
-        return s.list("SELECT * FROM categories ORDER BY name");
+
+        return s.list(
+            "SELECT * FROM categories ORDER BY name"
+        );
     }
 
     @PostMapping("/admin/categories")
@@ -103,6 +118,7 @@ public class CatalogController {
 
     @GetMapping("/promotions")
     public Object promotions() {
+
         return s.list(
             "SELECT r.*,p.name product FROM promotions r JOIN products p ON p.id=r.product_id ORDER BY r.id DESC"
         );
@@ -110,11 +126,13 @@ public class CatalogController {
 
     @PostMapping("/admin/promotions")
     public Object promotion(@RequestBody JsonNode b) {
+
         return Map.of("id", c.promotion(b));
     }
 
     @GetMapping("/stock")
     public Object stock() {
+
         return s.list(
             "SELECT id,name,stock,minimum,cost FROM products WHERE active=1 AND kit=0 ORDER BY name"
         );
@@ -122,6 +140,7 @@ public class CatalogController {
 
     @GetMapping("/stock/moves")
     public Object moves() {
+
         return s.list(
             "SELECT m.*,p.name FROM stock_moves m JOIN products p ON p.id=m.product_id ORDER BY m.id DESC LIMIT 500"
         );
@@ -137,7 +156,10 @@ public class CatalogController {
 
     @GetMapping("/suppliers")
     public Object suppliers() {
-        return s.list("SELECT * FROM suppliers ORDER BY name");
+
+        return s.list(
+            "SELECT * FROM suppliers ORDER BY name"
+        );
     }
 
     @PostMapping("/admin/suppliers")
@@ -163,7 +185,10 @@ public class CatalogController {
         @RequestBody JsonNode b
     ) {
 
-        s.one("SELECT id FROM suppliers WHERE id=?", id);
+        s.one(
+            "SELECT id FROM suppliers WHERE id=?",
+            id
+        );
 
         s.exec(
             "UPDATE suppliers SET name=?,contact=?,document=? WHERE id=?",
@@ -180,6 +205,7 @@ public class CatalogController {
 
     @GetMapping("/purchases")
     public Object purchases() {
+
         return s.list(
             "SELECT p.*,s.name supplier FROM purchases p LEFT JOIN suppliers s ON s.id=p.supplier_id ORDER BY p.id DESC"
         );
@@ -187,9 +213,13 @@ public class CatalogController {
 
     @GetMapping("/purchases/{id}")
     public Object purchaseDetail(@PathVariable long id) {
+
         return Map.of(
             "purchase",
-            s.one("SELECT * FROM purchases WHERE id=?", id),
+            s.one(
+                "SELECT * FROM purchases WHERE id=?",
+                id
+            ),
             "items",
             s.list(
                 "SELECT i.*,p.name FROM purchase_items i JOIN products p ON p.id=i.product_id WHERE purchase_id=?",
@@ -200,6 +230,7 @@ public class CatalogController {
 
     @PostMapping("/admin/purchases")
     public Object purchase(@RequestBody JsonNode b) {
+
         return Map.of("id", c.purchase(b));
     }
 }

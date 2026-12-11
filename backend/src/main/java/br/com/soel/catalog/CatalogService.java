@@ -64,7 +64,10 @@ public class CatalogService {
                 ? nonnegative(b, "stock")
                 : 0;
 
-            check(!kit || initial == 0, "Kit virtual não tem estoque próprio");
+            check(
+                !kit || initial == 0,
+                "Kit virtual não tem estoque próprio"
+            );
 
             if (initial > 0) {
                 move(id, initial, "INITIAL", "Estoque inicial", null);
@@ -123,7 +126,10 @@ public class CatalogService {
                     "Componente inválido"
                 );
 
-                s.exec("INSERT INTO kit_items VALUES(?,?,?)", id, p, q);
+                s.exec(
+                    "INSERT INTO kit_items VALUES(?,?,?)",
+                    id, p, q
+                );
             }
         }
 
@@ -145,7 +151,71 @@ public class CatalogService {
         s.audit("PRODUCT_ARCHIVE", id + ":" + active);
     }
 
+    @Transactional
+    public void delete(long id) {
+
+        var p = product(id);
+
+        check(
+            n(p, "stock") == 0,
+            "Não é possível excluir um produto com estoque."
+        );
+
+        for (var sale : s.list(
+        "SELECT draft FROM sales WHERE status IN ('DRAFT','SUSPENDED')"
+)) {
+    var draft = s.parse(String.valueOf(sale.get("draft")));
+
+    for (var item : draft.path("items")) {
+        check(
+            item.path("product_id").asLong(-1) != id,
+            "Produto vinculado a uma venda em aberto ou suspensa."
+        );
+    }
+}
+
+        long links = s.scalar(
+            """
+            SELECT
+                (SELECT count(*) FROM sale_items WHERE product_id=?) +
+                (SELECT count(*) FROM sale_components WHERE product_id=?) +
+                (SELECT count(*) FROM purchase_items WHERE product_id=?) +
+                (SELECT count(*) FROM stock_moves WHERE product_id=?) +
+                (SELECT count(*) FROM returns WHERE product_id=?) +
+                (SELECT count(*) FROM promotions WHERE product_id=?) +
+                (SELECT count(*) FROM kit_items WHERE product_id=?)
+            """,
+            id, id, id, id, id, id, id
+        );
+
+        check(
+            links == 0,
+            "Este produto possui vínculos históricos. Arquive-o em vez de excluí-lo."
+        );
+
+        s.exec(
+            "DELETE FROM kit_items WHERE kit_id=?",
+            id
+        );
+
+        s.exec(
+            "DELETE FROM prices WHERE product_id=?",
+            id
+        );
+
+        s.exec(
+            "DELETE FROM products WHERE id=?",
+            id
+        );
+
+        s.audit(
+            "PRODUCT_DELETE",
+            "Produto " + id + " - " + p.get("name")
+        );
+    }
+
     public List<Map<String, Object>> components(long id) {
+
         return s.list(
             "SELECT k.product_id,k.qty,p.name,p.cost,p.stock,p.active FROM kit_items k JOIN products p ON p.id=k.product_id WHERE kit_id=?",
             id
@@ -163,12 +233,16 @@ public class CatalogService {
 
         p.put(
             "effective_price",
-            promo.isEmpty() ? p.get("price") : promo.getFirst().get("price")
+            promo.isEmpty()
+                ? p.get("price")
+                : promo.getFirst().get("price")
         );
 
         p.put(
             "promotion_id",
-            promo.isEmpty() ? null : promo.getFirst().get("id")
+            promo.isEmpty()
+                ? null
+                : promo.getFirst().get("id")
         );
 
         if (n(p, "kit") == 1) {
@@ -189,17 +263,30 @@ public class CatalogService {
                 );
 
                 if (c.get("cost") == null) {
+
                     known = false;
+
                 } else {
+
                     cost = Math.addExact(
                         cost,
-                        Math.multiplyExact(n(c, "cost"), n(c, "qty"))
+                        Math.multiplyExact(
+                            n(c, "cost"),
+                            n(c, "qty")
+                        )
                     );
                 }
             }
 
-            p.put("stock", comps.isEmpty() ? 0 : stock);
-            p.put("cost", known && !comps.isEmpty() ? cost : null);
+            p.put(
+                "stock",
+                comps.isEmpty() ? 0 : stock
+            );
+
+            p.put(
+                "cost",
+                known && !comps.isEmpty() ? cost : null
+            );
         }
 
         return p;
@@ -245,9 +332,13 @@ public class CatalogService {
         String reason = text(b, "reason");
 
         long delta = switch (kind) {
+
             case "IN" -> qty;
+
             case "OUT", "LOSS", "DAMAGE", "PERSONAL" -> -qty;
+
             case "COUNT" -> qty - n(product(id), "stock");
+
             default -> throw bad("Tipo inválido");
         };
 
@@ -255,7 +346,10 @@ public class CatalogService {
             move(id, delta, kind, reason, null);
         }
 
-        s.audit("STOCK", id + ":" + kind + ":" + delta);
+        s.audit(
+            "STOCK",
+            id + ":" + kind + ":" + delta
+        );
     }
 
     @Transactional
@@ -266,7 +360,10 @@ public class CatalogService {
 
         var p = product(id);
 
-        check(price < n(p, "price"), "Promoção deve reduzir o preço");
+        check(
+            price < n(p, "price"),
+            "Promoção deve reduzir o preço"
+        );
 
         String start = date(b, "starts");
         String end = opt(b, "ends");
@@ -291,7 +388,10 @@ public class CatalogService {
             id, text(b, "name"), price, start, end
         );
 
-        s.audit("PROMOTION", "Nova promoção " + pid + " substitui anterior");
+        s.audit(
+            "PROMOTION",
+            "Nova promoção " + pid + " substitui anterior"
+        );
 
         return pid;
     }
@@ -301,11 +401,15 @@ public class CatalogService {
 
         var items = b.path("items");
 
-        check(items.isArray() && !items.isEmpty(), "Informe itens");
+        check(
+            items.isArray() && !items.isEmpty(),
+            "Informe itens"
+        );
 
         long total = 0;
 
         for (var i : items) {
+
             total = Math.addExact(
                 total,
                 Math.multiplyExact(
@@ -340,7 +444,10 @@ public class CatalogService {
                     : Long.valueOf(
                         round(
                             Math.addExact(
-                                Math.multiplyExact(oldQty, n(old, "cost")),
+                                Math.multiplyExact(
+                                    oldQty,
+                                    n(old, "cost")
+                                ),
                                 Math.multiplyExact(qty, cost)
                             ),
                             oldQty + qty
@@ -352,7 +459,13 @@ public class CatalogService {
                 id, p, qty, cost
             );
 
-            move(p, qty, "PURCHASE", "Compra " + id, null);
+            move(
+                p,
+                qty,
+                "PURCHASE",
+                "Compra " + id,
+                null
+            );
 
             s.exec(
                 "UPDATE products SET cost=? WHERE id=?",
