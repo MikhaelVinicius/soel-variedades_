@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { movementLabel } from './stockMovements';
 import { api, cents, money, methods, methodName, today, type Row } from './api';
 import { Heading, Panel, Kpi, Table, col, cashCol, dateCol, Field, Form, Modal, useData, str, nullable, optNum, ErrorText } from './ui';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell } from 'recharts';
@@ -890,9 +891,28 @@ export function Reports() {
                             localDay(m.at) >= from && localDay(m.at) <= to
                         )} columns={[
                             dateCol('at', 'Data'),
-                            col('name', 'Produto'),
-                            col('kind', 'Tipo'),
-                            col('delta', 'Movimento')
+col('name', 'Produto'),
+{
+    key: 'kind',
+    label: 'Tipo',
+    render: movementLabel
+},
+{
+    key: 'delta',
+    label: 'Movimento',
+    render: r => (
+        <strong style={{
+            color: Number(r.delta) > 0
+                ? '#168847'
+                : Number(r.delta) < 0
+                    ? '#b91c1c'
+                    : 'inherit'
+        }}>
+            {Number(r.delta) > 0 ? '+' : ''}{r.delta}
+        </strong>
+    )
+}
+                            
                         ]} />
                     </>
                 )}

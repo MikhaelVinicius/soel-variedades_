@@ -7,6 +7,7 @@ import {
     nullable, optNum, ErrorText
 } from './ui';
 import { StockEntry } from './StockEntry';
+import { movementReasons, movementReason, movementKind, movementLabel, type MovementOperation } from './stockMovements';
 
 export function Calculator({ cost, onPrice }: {
     cost: string;
@@ -1040,6 +1041,20 @@ export function Stock({ admin }: {
 
     const [tab, setTab] = useState('Estoque atual');
     const [entryProduct, setEntryProduct] = useState<Row | null>(null);
+    const [operation, setOperation] = useState<MovementOperation>('IN');
+    const [reason, setReason] = useState(movementReasons.IN[0]);
+    const [productId, setProductId] = useState('');
+    const [qty, setQty] = useState('');
+    const [observation, setObservation] = useState('');
+    const [success, setSuccess] = useState('');
+    const selectedProduct = stock.data.find(p => String(p.id) === productId);
+    const quantity = Number(qty);
+    const validQuantity = qty.trim() !== '' && Number.isSafeInteger(quantity) &&
+        quantity <= 1000000000 && quantity >= (operation === 'COUNT' ? 0 : 1);
+    const predictedStock = selectedProduct && validQuantity
+        ? operation === 'COUNT' ? quantity
+            : Number(selectedProduct.stock) + (operation === 'IN' ? quantity : -quantity)
+        : null;
 
     return (
         <>
@@ -1052,9 +1067,9 @@ export function Stock({ admin }: {
                 {[
                     'Estoque atual',
                     'Movimentações',
-                    'Conferência e ajustes'
+                    'Movimentar estoque'
                 ]
-                    .filter(t => admin || t !== 'Conferência e ajustes')
+                    .filter(t => admin || t !== 'Movimentar estoque')
                     .map(t => (
                         <button
                             className={t === tab ? 'active' : 'secondary'}
@@ -1106,8 +1121,12 @@ export function Stock({ admin }: {
                         columns={[
                             dateCol('at', 'Data'),
                             col('name', 'Produto'),
-                            col('kind', 'Tipo'),
-                            col('delta', 'Quantidade'),
+                            { key: 'kind', label: 'Tipo', render: movementLabel },
+                            { key: 'delta', label: 'Quantidade', render: r => (
+                                <strong style={{ color: Number(r.delta) > 0 ? '#168847' : Number(r.delta) < 0 ? '#b91c1c' : 'inherit' }}>
+                                    {Number(r.delta) > 0 ? '+' : ''}{r.delta}
+                                </strong>
+                            ) },
                             col('reason', 'Motivo'),
                             col('actor', 'Usuário')
                         ]}
@@ -1115,67 +1134,83 @@ export function Stock({ admin }: {
                 </Panel>
             )}
 
-            {tab === 'Conferência e ajustes' && (
-                <Panel>
-                    <Form submit={async d => {
-                        await api(
-                            '/api/admin/stock',
-                            'POST',
-                            {
-                                product_id: Number(str(d, 'product_id')),
-                                kind: str(d, 'kind'),
-                                qty: Number(str(d, 'qty')),
-                                reason: str(d, 'reason')
-                            }
-                        );
-
-                        await stock.refresh();
-                        await moves.refresh();
+            {admin && tab === 'Movimentar estoque' && (
+                <Panel title="Registrar movimentação">
+                    <p>Selecione o produto e informe o que aconteceu com o estoque.</p>
+                    <Form button="Registrar movimentação" submit={async d => {
+                        setSuccess('');
+                        const id = Number(str(d, 'product_id'));
+                        const amount = Number(str(d, 'qty'));
+                        const product = stock.data.find(p => Number(p.id) === id);
+                        if (!product) throw new Error('Selecione um produto válido.');
+                        if (!str(d, 'qty') || !Number.isSafeInteger(amount) ||
+                            amount > 1000000000 || amount < (operation === 'COUNT' ? 0 : 1)) {
+                            throw new Error('Informe uma quantidade inteira válida.');
+                        }
+                        if (operation === 'OUT' && amount > Number(product.stock)) {
+                            throw new Error('A quantidade supera o estoque disponível.');
+                        }
+                        await api('/api/admin/stock', 'POST', {
+                            product_id: id,
+                            kind: movementKind(operation, reason),
+                            qty: amount,
+                            reason: movementReason(operation, reason, str(d, 'observation'))
+                        });
+                        await Promise.all([stock.refresh(), moves.refresh()]);
+                        setSuccess(operation === 'COUNT' && amount === Number(product.stock)
+                            ? 'Conferência registrada. O saldo não precisou ser alterado.'
+                            : 'Movimentação registrada com sucesso.');
+                        setQty('');
+                        setObservation('');
                     }}>
                         <div className="fields">
-                            <Field label="Produto">
-                                <select name="product_id" required>
+                            <Field label="Produto *">
+                                <select name="product_id" required value={productId}
+                                    onChange={e => { setProductId(e.target.value); setSuccess(''); }}>
                                     <option value="">Selecione</option>
-
-                                    {stock.data.map(p => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
+                                    {stock.data.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                                 </select>
                             </Field>
-
-                            <Field label="Tipo">
-                                <select name="kind">
-                                    {[
-                                        ['IN', 'Entrada'],
-                                        ['OUT', 'Saída'],
-                                        ['LOSS', 'Perda'],
-                                        ['DAMAGE', 'Avaria'],
-                                        ['PERSONAL', 'Uso pessoal'],
-                                        ['COUNT', 'Conferência (saldo contado)']
-                                    ].map(x => (
-                                        <option key={x[0]} value={x[0]}>
-                                            {x[1]}
-                                        </option>
-                                    ))}
+                            <Field label="Tipo de movimentação">
+                                <select value={operation} onChange={e => {
+                                    const next = e.target.value as MovementOperation;
+                                    setOperation(next);
+                                    setReason(movementReasons[next][0]);
+                                    setQty('');
+                                    setSuccess('');
+                                }}>
+                                    <option value="IN">Entrada de mercadoria</option>
+                                    <option value="OUT">Saída de mercadoria</option>
+                                    <option value="COUNT">Conferência física</option>
                                 </select>
                             </Field>
-
-                            <Field label="Quantidade">
-                                <input
-                                    name="qty"
-                                    type="number"
-                                    min="0"
-                                    required
-                                />
+                            <Field label={operation === 'COUNT' ? 'Quantidade contada *' : 'Quantidade *'}>
+                                <input name="qty" type="number" min={operation === 'COUNT' ? 0 : 1}
+                                    max="1000000000" step="1" required value={qty}
+                                    onChange={e => { setQty(e.target.value); setSuccess(''); }}/>
                             </Field>
-
                             <Field label="Motivo">
-                                <input name="reason" required/>
+                                <select value={reason} onChange={e => setReason(e.target.value)}>
+                                    {movementReasons[operation].map(r => <option key={r}>{r}</option>)}
+                                </select>
+                            </Field>
+                            <Field label="Observação (opcional)">
+                                <textarea name="observation" maxLength={450} value={observation}
+                                    placeholder="Detalhes adicionais, se necessário"
+                                    onChange={e => setObservation(e.target.value)}/>
                             </Field>
                         </div>
+                        {selectedProduct && <div className="fields">
+                            <p>Estoque atual: <b>{selectedProduct.stock}</b></p>
+                            {predictedStock !== null && <p>Estoque previsto: <b style={{ color: predictedStock < 0 ? '#b91c1c' : '#168847' }}>{predictedStock}</b></p>}
+                        </div>}
+                        {predictedStock !== null && predictedStock < 0 &&
+                            <p className="error">Estoque insuficiente para esta saída.</p>}
+                        <p className="notice">{operation === 'COUNT'
+                            ? 'Informe o total de unidades que contou fisicamente. O sistema ajustará apenas a diferença.'
+                            : 'A operação altera somente o estoque, sem registrar compra, venda ou devolução financeira.'}</p>
                     </Form>
+                    {success && <p role="status" style={{ color: '#168847' }}>{success}</p>}
                 </Panel>
             )}
 
