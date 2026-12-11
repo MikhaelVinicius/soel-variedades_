@@ -1,11 +1,12 @@
+
 import { useState, useEffect } from 'react';
 import { api, cents, money, today, type Row } from './api';
-
 import {
     Heading, Panel, Table, col, cashCol, dateCol,
     Field, Form, Modal, Help, useData, str,
     nullable, optNum, ErrorText
 } from './ui';
+import { StockEntry } from './StockEntry';
 
 export function Calculator({ cost, onPrice }: {
     cost: string;
@@ -18,14 +19,13 @@ export function Calculator({ cost, onPrice }: {
     const [margin, setMargin] = useState('30');
 
     const unit = Number(cost || 0) +
-        (advanced
-            ? Number(freight || 0) + Number(extra || 0)
-            : 0);
+        (advanced ? Number(freight || 0) + Number(extra || 0) : 0);
 
     const rate = advanced ? Number(fee) : 0;
     const m = Number(margin);
 
-    const valid = cost.trim() !== '' &&
+    const valid =
+        cost.trim() !== '' &&
         unit > 0 &&
         rate >= 0 &&
         m >= 0 &&
@@ -159,7 +159,7 @@ function ProductForm({ product, done }: {
     const [imageError, setImageError] = useState('');
 
     return (
-        <Form submit={async (d) => {
+        <Form submit={async d => {
             const body = {
                 name: str(d, 'name'),
                 reference: nullable(d, 'reference'),
@@ -288,8 +288,7 @@ function ProductForm({ product, done }: {
                         onChange={e => {
                             const f = e.target.files?.[0];
 
-                            if (!f)
-                                return;
+                            if (!f) return;
 
                             if (f.size > 700000) {
                                 setImageError('Use imagem de até 700 KB');
@@ -299,6 +298,7 @@ function ProductForm({ product, done }: {
                             setImageError('');
 
                             const r = new FileReader();
+
                             r.onload = () => setImage(String(r.result));
                             r.readAsDataURL(f);
                         }}
@@ -306,7 +306,7 @@ function ProductForm({ product, done }: {
 
                     {image && (
                         <>
-                            <img className="thumb" src={image} />
+                            <img className="thumb" src={image}/>
 
                             <button
                                 type="button"
@@ -352,11 +352,13 @@ function ProductForm({ product, done }: {
                             >
                                 <option value="">Produto</option>
 
-                                {products.data.filter(p => !p.kit).map(p => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
+                                {products.data
+                                    .filter(p => !p.kit)
+                                    .map(p => (
+                                        <option key={p.id} value={p.id}>
+                                            {p.name}
+                                        </option>
+                                    ))}
                             </select>
 
                             <input
@@ -367,7 +369,10 @@ function ProductForm({ product, done }: {
                                 onChange={e => setComponents(a =>
                                     a.map((v, j) =>
                                         j === i
-                                            ? { ...v, qty: Number(e.target.value) }
+                                            ? {
+                                                ...v,
+                                                qty: Number(e.target.value)
+                                            }
                                             : v
                                     )
                                 )}
@@ -398,7 +403,7 @@ function ProductForm({ product, done }: {
                 </Panel>
             )}
 
-            <Calculator cost={cost} onPrice={setPrice} />
+            <Calculator cost={cost} onPrice={setPrice}/>
         </Form>
     );
 }
@@ -411,10 +416,14 @@ export function Products({ admin, selected }: {
     const [archived, setArchived] = useState(false);
     const [page, setPage] = useState(0);
     const [tab, setTab] = useState('Produtos');
+
     const [modal, setModal] = useState<string | null>(null);
     const [p, setP] = useState<Row>();
     const [history, setHistory] = useState<Row[]>([]);
     const [error, setError] = useState('');
+
+    const [deleteError, setDeleteError] = useState('');
+    const [deleting, setDeleting] = useState(false);
 
     const data = useData<Row[]>(
         `/api/products?q=${encodeURIComponent(q)}&archived=${archived}&page=${page}`,
@@ -426,17 +435,50 @@ export function Products({ admin, selected }: {
 
     async function detail(id: number) {
         try {
+            setError('');
+            setDeleteError('');
+
             setP(await api(`/api/products/${id}`));
-            setHistory(await api(`/api/products/${id}/prices`));
+
+            setHistory(
+                await api(`/api/products/${id}/prices`)
+            );
+
             setModal('detail');
+
         } catch (e) {
             setError((e as Error).message);
         }
     }
 
+    async function deleteProduct() {
+        if (!p || deleting || !admin) return;
+
+        setDeleting(true);
+        setDeleteError('');
+
+        try {
+            await api(
+                `/api/admin/products/${p.id}`,
+                'DELETE'
+            );
+
+            setModal(null);
+            setP(undefined);
+            setHistory([]);
+
+            await data.refresh();
+
+        } catch (e) {
+            setDeleteError((e as Error).message);
+
+        } finally {
+            setDeleting(false);
+        }
+    }
+
     useEffect(() => {
-        if (selected)
-            void detail(selected);
+        if (selected) void detail(selected);
     }, [selected]);
 
     return (
@@ -455,7 +497,12 @@ export function Products({ admin, selected }: {
             />
 
             <div className="tabs">
-                {['Produtos', 'Categorias', 'Promoções', 'Importação']
+                {[
+                    'Produtos',
+                    'Categorias',
+                    'Promoções',
+                    'Importação'
+                ]
                     .filter(x => admin || x === 'Produtos')
                     .map(x => (
                         <button
@@ -468,7 +515,7 @@ export function Products({ admin, selected }: {
                     ))}
             </div>
 
-            <ErrorText error={error || data.error} />
+            <ErrorText error={error || data.error}/>
 
             {tab === 'Produtos' && (
                 <Panel>
@@ -505,7 +552,10 @@ export function Products({ admin, selected }: {
                                 render: r => (
                                     <span className="product-name">
                                         {r.image && (
-                                            <img className="thumb" src={r.image} />
+                                            <img
+                                                className="thumb"
+                                                src={r.image}
+                                            />
                                         )}
                                         {' '}{r.name}
                                         {r.kit === 1 ? ' (kit)' : ''}
@@ -519,20 +569,25 @@ export function Products({ admin, selected }: {
                                 key: 'status',
                                 label: 'Situação',
                                 render: r => (
-                                    <span className={'status ' + (
-                                        r.stock === 0
-                                            ? 'red'
-                                            : r.minimum != null &&
-                                              r.stock <= r.minimum
-                                                ? 'amber'
-                                                : 'green'
-                                    )}>
-                                        {r.stock === 0
-                                            ? 'Sem estoque'
-                                            : r.minimum != null &&
-                                              r.stock <= r.minimum
-                                                ? 'Baixo'
-                                                : 'Em estoque'}
+                                    <span className={
+                                        'status ' +
+                                        (
+                                            r.stock === 0
+                                                ? 'red'
+                                                : r.minimum != null &&
+                                                  r.stock <= r.minimum
+                                                    ? 'amber'
+                                                    : 'green'
+                                        )
+                                    }>
+                                        {
+                                            r.stock === 0
+                                                ? 'Sem estoque'
+                                                : r.minimum != null &&
+                                                  r.stock <= r.minimum
+                                                    ? 'Baixo'
+                                                    : 'Em estoque'
+                                        }
                                     </span>
                                 )
                             }
@@ -564,15 +619,17 @@ export function Products({ admin, selected }: {
 
             {tab === 'Categorias' && (
                 <Panel title="Categorias">
-                    <Form submit={async (d) => {
-                        await api('/api/admin/categories', 'POST', {
-                            name: str(d, 'name')
-                        });
+                    <Form submit={async d => {
+                        await api(
+                            '/api/admin/categories',
+                            'POST',
+                            { name: str(d, 'name') }
+                        );
 
                         await cats.refresh();
                     }}>
                         <Field label="Nova categoria">
-                            <input name="name" required />
+                            <input name="name" required/>
                         </Field>
                     </Form>
 
@@ -588,14 +645,18 @@ export function Products({ admin, selected }: {
 
             {tab === 'Promoções' && (
                 <Panel title="Promoções programadas">
-                    <Form submit={async (d) => {
-                        await api('/api/admin/promotions', 'POST', {
-                            product_id: Number(str(d, 'product_id')),
-                            name: str(d, 'name'),
-                            price: cents(str(d, 'price')),
-                            starts: str(d, 'starts'),
-                            ends: nullable(d, 'ends')
-                        });
+                    <Form submit={async d => {
+                        await api(
+                            '/api/admin/promotions',
+                            'POST',
+                            {
+                                product_id: Number(str(d, 'product_id')),
+                                name: str(d, 'name'),
+                                price: cents(str(d, 'price')),
+                                starts: str(d, 'starts'),
+                                ends: nullable(d, 'ends')
+                            }
+                        );
 
                         await promos.refresh();
                         await data.refresh();
@@ -614,7 +675,7 @@ export function Products({ admin, selected }: {
                             </Field>
 
                             <Field label="Nome">
-                                <input name="name" required />
+                                <input name="name" required/>
                             </Field>
 
                             <Field label="Preço promocional (R$)">
@@ -637,7 +698,7 @@ export function Products({ admin, selected }: {
                             </Field>
 
                             <Field label="Fim (vazio = indeterminado)">
-                                <input name="ends" type="date" />
+                                <input name="ends" type="date"/>
                             </Field>
                         </div>
 
@@ -668,7 +729,7 @@ export function Products({ admin, selected }: {
             )}
 
             {tab === 'Importação' && (
-                <ImportProducts done={() => void data.refresh()} />
+                <ImportProducts done={() => void data.refresh()}/>
             )}
 
             {modal === 'edit' && (
@@ -692,13 +753,19 @@ export function Products({ admin, selected }: {
                     close={() => setModal(null)}
                 >
                     <div className="fields">
-                        <p>Preço: <b>{money(p.price)}</b></p>
+                        <p>
+                            Preço: <b>{money(p.price)}</b>
+                        </p>
+
                         <p>Estoque: {p.stock}</p>
 
                         {p.cost != null && (
                             <p>
-                                Custo: {money(p.cost)} · Margem bruta estimada: {
-                                    ((p.price - p.cost) / p.price * 100).toFixed(1)
+                                Custo: {money(p.cost)}
+                                {' · '}
+                                Margem bruta estimada: {
+                                    ((p.price - p.cost) / p.price * 100)
+                                        .toFixed(1)
                                 }%
                             </p>
                         )}
@@ -726,6 +793,19 @@ export function Products({ admin, selected }: {
 
                     {admin && (
                         <div className="actions">
+                            {!!p.active && !p.kit && (
+                                <button
+                                    type="button"
+                                    style={{
+                                        background: '#168847',
+                                        color: '#ffffff'
+                                    }}
+                                    onClick={() => setModal('stock-entry')}
+                                >
+                                    + Entrada de estoque
+                                </button>
+                            )}
+
                             <button onClick={() => setModal('edit')}>
                                 Editar
                             </button>
@@ -742,6 +822,7 @@ export function Products({ admin, selected }: {
 
                                         setModal(null);
                                         await data.refresh();
+
                                     } catch (e) {
                                         setError((e as Error).message);
                                     }
@@ -749,8 +830,87 @@ export function Products({ admin, selected }: {
                             >
                                 {p.active ? 'Arquivar' : 'Reativar'}
                             </button>
+
+                            <button
+                                type="button"
+                                style={{
+                                    background: '#b91c1c',
+                                    color: '#ffffff'
+                                }}
+                                onClick={() => {
+                                    setDeleteError('');
+                                    setModal('delete');
+                                }}
+                            >
+                                Excluir permanentemente
+                            </button>
                         </div>
                     )}
+                </Modal>
+            )}
+
+            {modal === 'stock-entry' && p && admin && !!p.active && !p.kit && (
+                <StockEntry
+                    product={p}
+                    close={() => setModal('detail')}
+                    done={() => {
+                        setModal(null);
+                        void data.refresh();
+                    }}
+                />
+            )}
+
+            {modal === 'delete' && p && admin && (
+                <Modal
+                    title="Excluir produto permanentemente"
+                    close={() => {
+                        if (!deleting) setModal('detail');
+                    }}
+                >
+                    <p>
+                        Você está prestes a excluir o produto:
+                    </p>
+
+                    <h2>{p.name}</h2>
+
+                    <p className="error">
+                        Esta ação é irreversível.
+                        O cadastro e seu histórico de preços
+                        serão removidos.
+                    </p>
+
+                    <p>
+                        Somente produtos sem estoque e sem vínculos
+                        comerciais poderão ser excluídos.
+                        Produtos com histórico devem ser arquivados.
+                    </p>
+
+                    <ErrorText error={deleteError}/>
+
+                    <div className="actions">
+                        <button
+                            type="button"
+                            className="secondary"
+                            disabled={deleting}
+                            onClick={() => setModal('detail')}
+                        >
+                            Cancelar
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={deleting}
+                            style={{
+                                background: '#b91c1c',
+                                color: '#ffffff'
+                            }}
+                            onClick={() => void deleteProduct()}
+                        >
+                            {deleting
+                                ? 'Excluindo...'
+                                : 'Confirmar exclusão'}
+                        </button>
+                    </div>
                 </Modal>
             )}
         </>
@@ -767,30 +927,38 @@ function ImportProducts({ done }: {
     return (
         <Panel title="Importação em massa">
             <p>
-                Colunas na ordem: nome;referencia;preco;custo;estoque;minimo.
-                CSV UTF-8 separado por ponto e vírgula ou XLSX (primeira aba).
+                Colunas na ordem:
+                nome;referencia;preco;custo;estoque;minimo.
+                CSV UTF-8 separado por ponto e vírgula
+                ou XLSX (primeira aba).
             </p>
 
             <a
                 download="produtos.csv"
-                href={'data:text/csv;charset=utf-8,' + encodeURIComponent(
-                    'nome;referencia;preco;custo;estoque;minimo\nCaneca;C001;19,90;8,50;20;5\n'
-                )}
+                href={
+                    'data:text/csv;charset=utf-8,' +
+                    encodeURIComponent(
+                        'nome;referencia;preco;custo;estoque;minimo\nCaneca;C001;19,90;8,50;20;5\n'
+                    )
+                }
             >
                 Baixar modelo CSV
             </a>
 
             <Form
                 button="Validar arquivo"
-                submit={async (d) => {
+                submit={async d => {
                     const f = new FormData();
+
                     f.append('file', d.get('file')!);
 
-                    setPreview(await api(
-                        '/api/admin/import/preview',
-                        'POST',
-                        f
-                    ));
+                    setPreview(
+                        await api(
+                            '/api/admin/import/preview',
+                            'POST',
+                            f
+                        )
+                    );
                 }}
             >
                 <Field label="Arquivo">
@@ -811,7 +979,9 @@ function ImportProducts({ done }: {
                     </p>
 
                     {preview.errors.map((e: string) => (
-                        <p className="error" key={e}>{e}</p>
+                        <p className="error" key={e}>
+                            {e}
+                        </p>
                     ))}
 
                     <Table
@@ -843,8 +1013,10 @@ function ImportProducts({ done }: {
 
                                 setPreview(null);
                                 done();
+
                             } catch (e) {
                                 setError((e as Error).message);
+
                             } finally {
                                 setBusy(false);
                             }
@@ -853,7 +1025,7 @@ function ImportProducts({ done }: {
                         Confirmar importação
                     </button>
 
-                    <ErrorText error={error} />
+                    <ErrorText error={error}/>
                 </>
             )}
         </Panel>
@@ -865,7 +1037,9 @@ export function Stock({ admin }: {
 }) {
     const stock = useData<Row[]>('/api/stock', []);
     const moves = useData<Row[]>('/api/stock/moves', []);
+
     const [tab, setTab] = useState('Estoque atual');
+    const [entryProduct, setEntryProduct] = useState<Row | null>(null);
 
     return (
         <>
@@ -875,7 +1049,11 @@ export function Stock({ admin }: {
             />
 
             <div className="tabs">
-                {['Estoque atual', 'Movimentações', 'Conferência e ajustes']
+                {[
+                    'Estoque atual',
+                    'Movimentações',
+                    'Conferência e ajustes'
+                ]
                     .filter(t => admin || t !== 'Conferência e ajustes')
                     .map(t => (
                         <button
@@ -888,6 +1066,8 @@ export function Stock({ admin }: {
                     ))}
             </div>
 
+            <ErrorText error={stock.error || moves.error}/>
+
             {tab === 'Estoque atual' && (
                 <Panel>
                     <Table
@@ -897,7 +1077,23 @@ export function Stock({ admin }: {
                             col('name', 'Produto'),
                             col('stock', 'Saldo'),
                             col('minimum', 'Mínimo'),
-                            cashCol('cost', 'Custo')
+                            cashCol('cost', 'Custo'),
+                            ...(admin ? [{
+                                key: 'entry',
+                                label: 'Ações',
+                                render: (r: Row) => (
+                                    <button
+                                        type="button"
+                                        style={{
+                                            background: '#168847',
+                                            color: '#ffffff'
+                                        }}
+                                        onClick={() => setEntryProduct(r)}
+                                    >
+                                        + Entrada de estoque
+                                    </button>
+                                )
+                            }] : [])
                         ]}
                     />
                 </Panel>
@@ -921,13 +1117,17 @@ export function Stock({ admin }: {
 
             {tab === 'Conferência e ajustes' && (
                 <Panel>
-                    <Form submit={async (d) => {
-                        await api('/api/admin/stock', 'POST', {
-                            product_id: Number(str(d, 'product_id')),
-                            kind: str(d, 'kind'),
-                            qty: Number(str(d, 'qty')),
-                            reason: str(d, 'reason')
-                        });
+                    <Form submit={async d => {
+                        await api(
+                            '/api/admin/stock',
+                            'POST',
+                            {
+                                product_id: Number(str(d, 'product_id')),
+                                kind: str(d, 'kind'),
+                                qty: Number(str(d, 'qty')),
+                                reason: str(d, 'reason')
+                            }
+                        );
 
                         await stock.refresh();
                         await moves.refresh();
@@ -972,11 +1172,23 @@ export function Stock({ admin }: {
                             </Field>
 
                             <Field label="Motivo">
-                                <input name="reason" required />
+                                <input name="reason" required/>
                             </Field>
                         </div>
                     </Form>
                 </Panel>
+            )}
+
+            {admin && entryProduct && (
+                <StockEntry
+                    product={entryProduct}
+                    close={() => setEntryProduct(null)}
+                    done={() => {
+                        setEntryProduct(null);
+                        void stock.refresh();
+                        void moves.refresh();
+                    }}
+                />
             )}
         </>
     );
