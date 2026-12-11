@@ -41,6 +41,19 @@ public class CatalogController {
          .toList();
     }
 
+    @GetMapping("/products/options")
+public Object productOptions() {
+
+    return s.list(
+        """
+        SELECT id, name, reference, kit
+        FROM products
+        WHERE active = 1
+        ORDER BY name COLLATE NOCASE, id
+        """
+    );
+}
+
     @GetMapping("/products/{id}")
     public Object detail(@PathVariable long id) {
 

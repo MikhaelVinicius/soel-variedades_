@@ -8,6 +8,8 @@ import {
 } from './ui';
 import { StockEntry } from './StockEntry';
 import { movementReasons, movementReason, movementKind, movementLabel, type MovementOperation } from './stockMovements';
+import { ProductAutocomplete } from './ProductAutocomplete';
+
 
 export function Calculator({ cost, onPrice }: {
     cost: string;
@@ -647,11 +649,16 @@ export function Products({ admin, selected }: {
             {tab === 'Promoções' && (
                 <Panel title="Promoções programadas">
                     <Form submit={async d => {
+                        const productId = Number(str(d, 'product_id'));
+
+if (!Number.isSafeInteger(productId) || productId <= 0) {
+    throw new Error('Selecione um produto da lista.');
+}
                         await api(
                             '/api/admin/promotions',
                             'POST',
                             {
-                                product_id: Number(str(d, 'product_id')),
+                                product_id: productId,
                                 name: str(d, 'name'),
                                 price: cents(str(d, 'price')),
                                 starts: str(d, 'starts'),
@@ -663,17 +670,7 @@ export function Products({ admin, selected }: {
                         await data.refresh();
                     }}>
                         <div className="fields">
-                            <Field label="Produto">
-                                <select name="product_id" required>
-                                    <option value="">Selecione</option>
-
-                                    {data.data.map(r => (
-                                        <option value={r.id} key={r.id}>
-                                            {r.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
+                            <ProductAutocomplete name="product_id"/>
 
                             <Field label="Nome">
                                 <input name="name" required/>
