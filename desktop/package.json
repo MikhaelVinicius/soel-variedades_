@@ -1,0 +1,15 @@
+{
+  "name": "soel-variedades",
+  "version": "1.0.0",
+  "description": "Soel Variedades - Gestão Comercial",
+  "author": "Soel Variedades",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron . --training",
+    "test": "node --test backend-health.test.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0"
+  }
+}

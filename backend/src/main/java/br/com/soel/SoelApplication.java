@@ -1,4 +1,3 @@
-
 package br.com.soel;
 
 import org.springframework.boot.SpringApplication;
@@ -21,10 +20,25 @@ public class SoelApplication {
             } catch (Exception e) {
                 throw new IllegalStateException("Restauração falhou", e);
             }
-
             return;
         }
 
-        SpringApplication.run(SoelApplication.class, args);
+        var context = SpringApplication.run(SoelApplication.class, args);
+
+        // Exclusivo do launcher Electron: o pipe fecha quando a janela encerra
+        // ou o processo pai desaparece. Não interfere no Maven ou nos testes.
+        if ("true".equals(System.getenv("SOEL_DESKTOP_STDIN"))) {
+            Thread watcher = new Thread(() -> {
+                try {
+                    while (System.in.read() != -1) { /* aguarda EOF */ }
+                } catch (java.io.IOException ignored) {
+                    // Pipe fechado: encerra o servidor normalmente.
+                }
+                context.close();
+                System.exit(0);
+            }, "soel-desktop-shutdown");
+            watcher.setDaemon(true);
+            watcher.start();
+        }
     }
 }
