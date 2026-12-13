@@ -30,8 +30,10 @@ const statusCol = {
     )
 };
 
-export function Sales({ selected }: {
+export function Sales({ selected, training = false, homologation = false }: {
     selected?: number;
+    training?: boolean;
+    homologation?: boolean;
 }) {
     const [tab, setTab] = useState('Nova venda');
     const [q, setQ] = useState('');
@@ -368,6 +370,8 @@ export function Sales({ selected }: {
 
             {tab === 'Pagamento' && sale && (
                 <Payment
+                    training={training}
+                    homologation={homologation}
                     sale={sale}
                     update={setSale}
                     done={d => {
@@ -464,8 +468,10 @@ export function Sales({ selected }: {
     );
 }
 
-function Payment({ sale, update, done, suspend }: {
+function Payment({ sale, update, done, suspend, training, homologation }: {
     sale: Row;
+    training: boolean;
+    homologation: boolean;
     update: (r: Row) => void;
     done: (r: Row) => void;
     suspend: () => void;
@@ -563,7 +569,7 @@ function Payment({ sale, update, done, suspend }: {
                                 method,
                                 amount,
                                 received: method === 'CASH' ? cents(received) : null,
-                                mode: method === 'CASH' ? 'MANUAL' : mode,
+                                mode: method === 'CASH' || !training ? 'MANUAL' : mode,
                                 terminal_id: optNum(d, 'terminal'),
                                 fee: method === 'CASH'
                                     ? 0
@@ -624,15 +630,17 @@ function Payment({ sale, update, done, suspend }: {
                             <>
                                 <Field label="Modo">
                                     <select
-                                        value={mode}
+                                        value={training ? mode : 'MANUAL'}
                                         onChange={e => setMode(e.target.value)}
                                     >
                                         <option value="MANUAL">
                                             Manual — confirme na maquininha
                                         </option>
-                                        <option value="SIMULATED">
-                                            Simulado — somente treinamento
-                                        </option>
+                                        {training && (
+                                            <option value="SIMULATED">
+                                                Simulado — somente treinamento
+                                            </option>
+                                        )}
                                     </select>
                                 </Field>
 
@@ -662,8 +670,9 @@ function Payment({ sale, update, done, suspend }: {
                 )}
 
                 <p className="notice">
-                    O aplicativo não envia cobrança real neste modo.
-                    Confirme apenas depois de verificar o recebimento.
+                    {training || homologation
+                        ? 'Ambiente de teste: não realize cobranças reais.'
+                        : 'Pagamento manual: confirme somente após verificar o recebimento em dinheiro, cartão ou Pix. O sistema não envia cobranças.'}{' '}
                     Não crie outra cobrança enquanto uma tentativa estiver pendente.
                 </p>
             </Panel>
@@ -690,7 +699,9 @@ function Payment({ sale, update, done, suspend }: {
                                             if (!window.confirm(
                                                 r.mode === 'SIMULATED'
                                                     ? 'Simular aprovação?'
-                                                    : 'Confirma que verificou o recebimento real?'
+                                                    : training || homologation
+                                                        ? 'Confirma o recebimento de teste?'
+                                                        : 'Confirma que verificou o recebimento real?'
                                             ))
                                                 return;
 

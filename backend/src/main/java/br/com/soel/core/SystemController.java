@@ -180,7 +180,9 @@ public class SystemController {
             "cash", s.openCash(),
             "time", s.now(),
             "training",
-            "true".equals(System.getenv("SOEL_TRAINING"))
+            "true".equals(System.getenv("SOEL_TRAINING")),
+            "homologation",
+            "true".equals(System.getenv("SOEL_HOMOLOGATION"))
         );
     }
 

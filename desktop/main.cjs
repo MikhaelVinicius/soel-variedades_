@@ -4,11 +4,12 @@ const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { freePort, health } = require('./backend-health.cjs');
+const { selectMode, backendEnv } = require('./mode.cjs');
 
-// Etapa 01: somente treinamento. Nunca abra o banco de producao aqui.
-const home = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'SoelVariedades-TREINO');
+const mode = selectMode(process.argv);
+const home = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), mode.directory);
 const logPath = path.join(home, 'backend.log');
-const title = 'Soel Variedades — TREINAMENTO';
+const title = mode.title;
 fs.mkdirSync(path.join(home, 'electron'), { recursive: true });
 app.setPath('userData', path.join(home, 'electron'));
 app.setName('Soel Variedades');
@@ -39,11 +40,7 @@ async function start() {
   if (quitting) return;
   const base = `http://127.0.0.1:${port}`;
   const instance = randomBytes(24).toString('hex');
-  const env = { ...process.env, SOEL_HOME: home, SOEL_PORT: String(port),
-    SOEL_INSTANCE: instance, SOEL_TRAINING: 'true', SOEL_DESKTOP_STDIN: 'true' };
-  for (const k of Object.keys(env)) {
-    if (/^SOEL_R2_/i.test(k) || /^(JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS)$/i.test(k)) delete env[k];
-  }
+  const env = backendEnv(process.env, mode, home, port, instance);
   rotateLog();
   const log = fs.openSync(logPath, 'a');
   try {
@@ -71,7 +68,7 @@ async function start() {
   if (quitting) return;
   if (!ready || backendExited) throw Error(`Servidor não iniciou. ${backendError}\nLog: ${logPath}`);
 
-  const ses = session.fromPartition('soel-training'); // sem persistir cookies entre execucoes
+  const ses = session.fromPartition(`soel-${mode.id}`); // sem persistir cookies entre execucoes
   ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   ses.setPermissionCheckHandler(() => false);
   Menu.setApplicationMenu(null);

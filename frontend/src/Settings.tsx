@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, type Row, money } from './api';
 import { Heading, Panel, Table, col, dateCol, cashCol, Field, Form, Modal, useData, str, nullable, ErrorText } from './ui';
 
-export function Settings() {
+export function Settings({ training = false }: { training?: boolean }) {
     const [tab, setTab] = useState('Geral');
 
     const settings = useData<Row[]>('/api/settings', []);
@@ -96,7 +96,9 @@ export function Settings() {
                 <Panel title="Maquininhas">
                     <p className="notice">
                         Integração real pendente de equipamento e credenciamento.
-                        Modo manual disponível; simulador somente em treinamento.
+                        {training
+                            ? 'Modo manual e simulador disponíveis para treinamento.'
+                            : 'Pagamento manual disponível até a integração com a operadora.'}
                     </p>
 
                     <Form submit={async (d) => {

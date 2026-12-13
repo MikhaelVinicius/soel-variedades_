@@ -180,6 +180,11 @@ function Shell({ me, logout }: {
     const admin = me.role === 'ADMIN';
 
     const status = useData<Row>('/api/status', {});
+    const training = status.data.training === true;
+    const homologation = status.data.homologation === true;
+    const visibleMenu = menu.filter(m =>
+        (admin || !m.admin) && (m.name !== 'Fiscal' || training)
+    );
 
     const backup = useData<Row>(
         admin ? '/api/admin/backup' : '/api/status',
@@ -233,7 +238,7 @@ function Shell({ me, logout }: {
                 />
 
                 <nav>
-                    {menu.filter(m => admin || !m.admin).map(m => (
+                    {visibleMenu.map(m => (
                         <button
                             key={m.name}
                             className={page === m.name ? 'nav active' : 'nav'}
@@ -308,10 +313,17 @@ function Shell({ me, logout }: {
                 </header>
 
                 <main>
-                    {status.data.training && (
+                    {training && (
                         <p className="notice">
                             <b>AMBIENTE DE TREINAMENTO</b> —
                             dados separados e sem integração real.
+                        </p>
+                    )}
+
+                    {homologation && (
+                        <p className="notice">
+                            <b>HOMOLOGAÇÃO DE PRODUÇÃO</b> — dados de teste separados.
+                            Não realize cobranças reais.
                         </p>
                     )}
 
@@ -332,6 +344,8 @@ function Shell({ me, logout }: {
                         <Sales
                             key={selected ?? 'default'}
                             selected={selected}
+                            training={training}
+                            homologation={homologation}
                         />
                     )}
 
@@ -363,7 +377,7 @@ function Shell({ me, logout }: {
                         <Reports />
                     )}
 
-                    {page === 'Fiscal' && admin && (
+                    {page === 'Fiscal' && admin && training && (
                         <Fiscal />
                     )}
 
@@ -372,7 +386,7 @@ function Shell({ me, logout }: {
                     )}
 
                     {page === 'Configurações' && admin && (
-                        <Settings />
+                        <Settings training={training} />
                     )}
                 </main>
             </div>
@@ -436,8 +450,7 @@ function Shell({ me, logout }: {
                     )}
 
                     <Panel title="Atalhos">
-                        {menu.filter(m =>
-                            (admin || !m.admin) &&
+                        {visibleMenu.filter(m =>
                             m.name.toLowerCase().includes(q.toLowerCase())
                         ).map(m => (
                             <button

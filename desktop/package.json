@@ -6,8 +6,10 @@
   "private": true,
   "main": "main.cjs",
   "scripts": {
-    "start": "electron . --training",
-    "test": "node --test backend-health.test.cjs"
+    "start": "electron .",
+    "training": "electron . --training",
+    "homologation": "electron . --homologation",
+    "test": "node --test backend-health.test.cjs mode.test.cjs"
   },
   "devDependencies": {
     "electron": "45.7.0"
